@@ -21,6 +21,15 @@ test('Evidence Graph HTML escapes artifact content and has no active markup', ()
     ],
   };
   const html = renderEvidenceGraphHtml(result);
+  assert.match(html, /name="viewport"/);
+  assert.match(html, /scope="row">REQ-1/);
+  const withCriteria = renderEvidenceGraphHtml({
+    ...result,
+    acceptanceCriteria: [
+      { acId: 'AC-1', reqId: 'REQ-1', status: 'current', taskIds: [], checkReports: [] },
+    ],
+  });
+  assert.match(withCriteria, /scope="row">AC-1 \(REQ-1\)/);
   assert.match(html, /Content-Security-Policy/);
   assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt; https:\/\/example\.test/);
   assert.doesNotMatch(html, /<script\b|<img\b|<a\b|<link\b|<iframe\b|<object\b|<form\b/);

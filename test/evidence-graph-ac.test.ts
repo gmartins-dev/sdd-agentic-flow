@@ -152,7 +152,7 @@ test('views list ACs under their REQ and omit the section without ACs', () => {
   const text = formatEvidenceGraph(result);
   assert.match(text, /REQ-1: no-ac-evidence[\s\S]* {2}AC-1: current\n {2}AC-2: no-ac-evidence/);
   const html = renderEvidenceGraphHtml(result);
-  assert.match(html, /AC-2<\/th><td>no-ac-evidence/);
+  assert.match(html, /AC-2 \(REQ-1\)<\/th><td>no-ac-evidence/);
   const plain = graph('spec-ac.md', 'tasks-ac.md');
   assert.ok(plain.acceptanceCriteria);
   const noAc = collectEvidenceGraph(os.tmpdir(), 'missing-feature');
@@ -192,6 +192,13 @@ test('the idea-to-spec golden uses AC IDs while task-management stays REQ-only',
   const anchors = parseTaskRequirementAnchors(golden('idea-to-spec', 'tasks.md'));
   assert.deepEqual(anchors.get('T2'), ['AC-2', 'AC-3', 'AC-4']);
   assert.deepEqual(parseAcceptanceCriteria(golden('task-management', 'spec.md')).criteria, []);
+});
+
+test('a language tag inside a fence cannot end the example', () => {
+  const parsed = parseAcceptanceCriteria(
+    '## Acceptance criteria\n~~~md\n~~~text\n- AC-X (REQ-X): example\n~~~\n- AC-Y (REQ-Y): real',
+  );
+  assert.deepEqual(parsed.criteria, [{ acId: 'AC-Y', reqId: 'REQ-Y' }]);
 });
 
 test('AC-looking lines inside code fences are documentation, not criteria', () => {

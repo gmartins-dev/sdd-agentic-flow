@@ -7,8 +7,13 @@ import path from 'node:path';
 function writeFileAtomic(file: string, data: string): void {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const temporary = `${file}.tmp`;
+  const fd = fs.openSync(temporary, 'wx');
   try {
-    fs.writeFileSync(temporary, data, 'utf8');
+    try {
+      fs.writeFileSync(fd, data, 'utf8');
+    } finally {
+      fs.closeSync(fd);
+    }
     fs.renameSync(temporary, file);
   } catch (error) {
     fs.rmSync(temporary, { force: true });

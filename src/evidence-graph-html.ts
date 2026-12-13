@@ -17,7 +17,7 @@ function criterionRows(criteria: AcceptanceCriterionNode[]): string {
   return criteria
     .map(
       (node) =>
-        `<tr><th>&nbsp;&nbsp;${escapeHtml(node.acId)}</th><td>${escapeHtml(node.status)}</td><td>${escapeHtml(node.taskIds.join(', ') || '—')}</td><td>${escapeHtml(node.checkReports.join(', ') || '—')}</td></tr>`,
+        `<tr><th scope="row">${escapeHtml(node.acId)} (${escapeHtml(node.reqId ?? 'unassigned')})</th><td>${escapeHtml(node.status)}</td><td>${escapeHtml(node.taskIds.join(', ') || '—')}</td><td>${escapeHtml(node.checkReports.join(', ') || '—')}</td></tr>`,
     )
     .join('');
 }
@@ -31,7 +31,7 @@ function renderEvidenceGraphHtml(result: EvidenceGraphResult): string {
     .sort((left, right) => left.reqId.localeCompare(right.reqId))
     .map(
       (node) =>
-        `<tr><th>${escapeHtml(node.reqId)}</th><td>${escapeHtml(node.status)}</td><td>${escapeHtml(node.taskIds.join(', ') || '—')}</td><td>${escapeHtml(node.checkReports.join(', ') || '—')}</td></tr>${criterionRows(result.acceptanceCriteria?.filter((ac) => ac.reqId === node.reqId) ?? [])}`,
+        `<tr><th scope="row">${escapeHtml(node.reqId)}</th><td>${escapeHtml(node.status)}</td><td>${escapeHtml(node.taskIds.join(', ') || '—')}</td><td>${escapeHtml(node.checkReports.join(', ') || '—')}</td></tr>${criterionRows(result.acceptanceCriteria?.filter((ac) => ac.reqId === node.reqId) ?? [])}`,
     )
     .join('');
   const orphans = criterionRows(
@@ -43,9 +43,10 @@ function renderEvidenceGraphHtml(result: EvidenceGraphResult): string {
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
 <title>Evidence graph — ${escapeHtml(result.featureSlug)}</title>
-<style>body{font:16px system-ui,sans-serif;margin:2rem;line-height:1.5}table{border-collapse:collapse;width:100%}th,td{border:1px solid #bbb;padding:.5rem;text-align:left;vertical-align:top}th{background:#f3f3f3}.errors{color:#8b0000}</style>
+<style>body{font:16px system-ui,sans-serif;margin:clamp(.5rem,4vw,2rem);overflow-wrap:anywhere;line-height:1.5}table{border-collapse:collapse;width:100%}th,td{border:1px solid #bbb;padding:.5rem;text-align:left;vertical-align:top}th{background:#f3f3f3}.errors{color:#8b0000}</style>
 </head>
 <body>
 <main>
@@ -53,7 +54,7 @@ function renderEvidenceGraphHtml(result: EvidenceGraphResult): string {
 <p>Evidence contract: ${escapeHtml(result.evidenceContract)}</p>
 <p>Contract compatible: ${result.contractCompatible ? 'yes' : 'no'}</p>
 ${errors ? `<section class="errors"><h2>Errors</h2><ul>${errors}</ul></section>` : ''}
-<table><thead><tr><th>Requirement</th><th>Status</th><th>Tasks</th><th>Checks</th></tr></thead><tbody>${requirements}${orphans}</tbody></table>
+<table><thead><tr><th scope="col">Requirement</th><th scope="col">Status</th><th scope="col">Tasks</th><th scope="col">Checks</th></tr></thead><tbody>${requirements}${orphans}</tbody></table>
 </main>
 </body>
 </html>

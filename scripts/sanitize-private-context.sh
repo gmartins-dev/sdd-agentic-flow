@@ -19,47 +19,42 @@ private_id_patterns=('ADO-[0-9]+' 'US-[0-9]+' 'Task-[0-9]+' 'AB#[0-9]+')
 # Maintainer-local report and plan paths belong in the Git-ignored .local/ tree only.
 private_path_patterns=('\.local/[A-Za-z0-9_-]+/')
 
-# Portable read loop instead of `mapfile` (bash 4+ only) — macOS ships bash 3.2.
-files=()
-while IFS= read -r line; do
-  files+=("$line")
-done < <(cd "$root" && npm --cache "$cache" pack --dry-run --json | node -e '
+cd "$root"
+npm --cache "$cache" pack --dry-run --json | node -e '
 let text=""; process.stdin.on("data", c => text += c); process.stdin.on("end", () => {
-  for (const pack of JSON.parse(text)) for (const file of pack.files || []) console.log(file.path);
-});')
+  for (const pack of JSON.parse(text)) for (const file of pack.files) process.stdout.write(file.path + "\0");
+});' > "$cache/files"
+
+# Portable read loop instead of mapfile for macOS Bash 3.2.
+files=()
+while IFS= read -r -d '' file; do
+  files+=("$file")
+done < "$cache/files"
+if [[ ! -s "$cache/files" ]]; then
+  echo "FAIL empty package listing" >&2
+  exit 1
+fi
+
+check_files() {
+  local mode="$1" pattern="$2" description="$3"
+  if grep "$mode" -l -- "$pattern" "${files[@]}" >&2; then
+    echo "FAIL $description in publishable files" >&2
+    exit 1
+  elif [[ $? -ne 1 ]]; then
+    echo "FAIL could not scan publishable files" >&2
+    exit 1
+  fi
+}
 
 for encoded in "${patterns[@]}"; do
   pattern="$(printf '%s' "$encoded" | base64 --decode)"
-  for file in "${files[@]}"; do
-    target="$root/$file"
-    [[ -f "$target" ]] || continue
-    if grep -F -q -- "$pattern" "$target"; then
-      echo "FAIL private context in $file" >&2
-      exit 1
-    fi
-  done
+  check_files -F "$pattern" "private context"
 done
-
 for pattern in "${private_id_patterns[@]}"; do
-  for file in "${files[@]}"; do
-    target="$root/$file"
-    [[ -f "$target" ]] || continue
-    if grep -E -q -- "$pattern" "$target"; then
-      echo "FAIL private tracker identifier in $file" >&2
-      exit 1
-    fi
-  done
+  check_files -E "$pattern" "private tracker identifier"
 done
-
 for pattern in "${private_path_patterns[@]}"; do
-  for file in "${files[@]}"; do
-    target="$root/$file"
-    [[ -f "$target" ]] || continue
-    if grep -E -q -- "$pattern" "$target"; then
-      echo "FAIL private maintainer path in $file" >&2
-      exit 1
-    fi
-  done
+  check_files -E "$pattern" "private maintainer path"
 done
 
 echo "PASS no blocked private context in publishable files"

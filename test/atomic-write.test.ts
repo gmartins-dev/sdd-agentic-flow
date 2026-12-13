@@ -19,6 +19,15 @@ test('writeFileAtomic creates parents and replaces the whole file without leavin
   assert.deepEqual(fs.readdirSync(path.dirname(file)), ['config.yml']);
 });
 
+test('a busy temporary leaves both files intact', () => {
+  const file = path.join(tempDir(), 'config.yml');
+  fs.writeFileSync(file, 'original');
+  fs.writeFileSync(`${file}.tmp`, 'in progress');
+  assert.throws(() => writeFileAtomic(file, 'replacement'), { code: 'EEXIST' });
+  assert.equal(fs.readFileSync(file, 'utf8'), 'original');
+  assert.equal(fs.readFileSync(`${file}.tmp`, 'utf8'), 'in progress');
+});
+
 test('writeFileAtomic keeps the previous content and removes the temporary when rename fails', () => {
   const root = tempDir();
   const file = path.join(root, 'target');

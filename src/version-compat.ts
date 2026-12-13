@@ -13,7 +13,8 @@ function parseVersion(value: unknown): ParsedVersion | null {
   if (typeof value !== 'string') return null;
   const match = VERSION_PATTERN.exec(value.trim());
   if (!match) return null;
-  return { major: Number(match[1]), minor: Number(match[2]), patch: Number(match[3]) };
+  const version = { major: Number(match[1]), minor: Number(match[2]), patch: Number(match[3]) };
+  return Object.values(version).every(Number.isSafeInteger) ? version : null;
 }
 
 function compareVersions(a: string, b: string): number | null {

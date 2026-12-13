@@ -95,6 +95,19 @@ test('team keeps official project assets visible and hides generated state', () 
   assert.match(content, /foreign-pattern/);
 });
 
+test('switching Team specs to shared removes a single local rule even with CRLF', () => {
+  const cwd = project('crlf');
+  const file = path.join(cwd, '.git/info/exclude');
+  applyAdoption(cwd, 'team', temporary, 'local');
+  const local = fs.readFileSync(file, 'utf8');
+  fs.writeFileSync(file, local.replaceAll('\n', '\r\n'));
+  applyAdoption(cwd, 'team', temporary, 'shared');
+  const shared = fs.readFileSync(file, 'utf8');
+  assert.doesNotMatch(shared, /specs\/features/);
+  assert.match(shared, /foreign-pattern/);
+  assert.equal(local.split('specs/features/').length, 2);
+});
+
 test('new Team profiles keep specs local unless explicitly shared', () => {
   const cwd = project('team-local');
   const home = path.join(cwd, 'home');
@@ -185,6 +198,27 @@ test('known-state purge removes an incompatible control file without deleting us
   assert.equal(fs.existsSync(path.join(home, '.agents/skills/saf-route')), false);
 });
 
+test('Git treats project and specs names literally while preserving Team patterns', () => {
+  const root = project('literal');
+  const cwd = path.join(root, 'apps', '[ui]');
+  fs.mkdirSync(path.join(cwd, '.sdd-agentic-flow'), { recursive: true });
+  fs.writeFileSync(path.join(cwd, '.sdd-agentic-flow/config.yml'), 'specs:\n  root: "!drafts"\n');
+  applyAdoption(cwd, 'team', temporary, 'local');
+  const ignored = execFileSync(
+    'git',
+    [
+      'check-ignore',
+      '--no-index',
+      '--',
+      '!drafts/a',
+      '.sdd-agentic-flow/local',
+      '.sdd-agentic-flow/config.yml',
+    ],
+    { cwd, encoding: 'utf8' },
+  );
+  assert.equal(ignored, '!drafts/a\n.sdd-agentic-flow/local\n');
+});
+
 test('subprojects anchor specs and local state to the SAF project root', () => {
   const root = path.join(temporary, 'monorepo');
   const cwd = path.join(root, 'apps', 'payments');
@@ -250,6 +284,16 @@ test('purge discovery removes only SAF exclude blocks', () => {
   assert.ok(targets.some((target) => target.kind === 'git-exclude-block'));
   removeManagedExcludeBlocksFromFile(path.join(cwd, '.git/info/exclude'));
   assert.match(fs.readFileSync(path.join(cwd, '.git/info/exclude'), 'utf8'), /foreign-pattern/);
+});
+
+test('asset cleanup preserves files when Git cannot read the index', () => {
+  const cwd = project('broken-index');
+  const skill = path.join(cwd, '.agents/skills/saf-route/SKILL.md');
+  fs.mkdirSync(path.dirname(skill), { recursive: true });
+  fs.writeFileSync(skill, 'keep');
+  fs.writeFileSync(path.join(cwd, '.git/index'), 'invalid');
+  assert.deepEqual(removeUntrackedProjectAssets(cwd), []);
+  assert.equal(fs.readFileSync(skill, 'utf8'), 'keep');
 });
 
 test('downgrading adoption can remove only untracked SAF project assets', () => {

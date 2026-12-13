@@ -21,6 +21,13 @@ test('compareVersions orders by major, then minor, then patch, and returns null 
   assert.equal(compareVersions('bogus', '0.9.0'), null);
 });
 
+test('version components must be safe integers', () => {
+  assert.equal(compareVersions('1.0.9007199254740992', '1.0.9007199254740993'), null);
+  assert.equal(satisfiesRange('1.2.3', '^1.9007199254740992.0'), false);
+  assert.equal(parseVersion('9007199254740992.0.0'), null);
+  assert.equal(parseVersion('0.0.9007199254740991')?.patch, Number.MAX_SAFE_INTEGER);
+});
+
 test('satisfiesRange supports exact, >=, and ^ ranges deterministically', () => {
   assert.equal(satisfiesRange('0.9.0', '0.9.0'), true);
   assert.equal(satisfiesRange('0.9.1', '0.9.0'), false);

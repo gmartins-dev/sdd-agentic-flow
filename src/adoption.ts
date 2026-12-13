@@ -108,14 +108,14 @@ function projectAdoptionProfile(cwd: string, homeDir: string) {
 }
 
 function gitExcludeEntry(projectRelativePath: string, entry: string, literal = false): string {
-  const negated = entry.startsWith('!');
+  const negated = !literal && entry.startsWith('!');
   const value = negated ? entry.slice(1) : entry;
-  const prefixed = projectRelativePath === '.' ? value : `${projectRelativePath}/${value}`;
-  return `${negated ? '!' : ''}${literal ? escapeGitLiteral(prefixed) : prefixed}`;
+  const prefix = projectRelativePath === '.' ? '' : `${escapeGitLiteral(projectRelativePath)}/`;
+  return `${negated ? '!' : ''}${prefix}${literal ? escapeGitLiteral(value) : value}`;
 }
 
 function escapeGitLiteral(value: string): string {
-  const metacharacters = new Set(['\\', '*', '?', '[', ']', '#']);
+  const metacharacters = new Set(['\\', '*', '?', '[', ']', '#', '!']);
   return [...value]
     .map((character) => (metacharacters.has(character) ? `\\${character}` : character))
     .join('');
@@ -165,15 +165,18 @@ function removeManagedBlocks(content: string): string {
   let next = content;
   for (const block of Object.values(BLOCKS)) {
     const pattern = new RegExp(
-      `\\n?${escapeRegExp(block.start)}\\n[\\s\\S]*?${escapeRegExp(block.end)}\\n?`,
-      'g',
+      `^${escapeRegExp(block.start)}\\r?\\n[\\s\\S]*?^${escapeRegExp(block.end)}(?:\\r?\\n|$)`,
+      'gm',
     );
     next = next.replace(pattern, '\n');
   }
   // SAF 6.4 project-local block and init's explicit legacy block are both SAF-owned.
-  next = next.replace(/\n?# sdd-agentic-flow project-local skills\n\.agents\/skills\/\n?/g, '\n');
   next = next.replace(
-    /\n?# sdd-agentic-flow init --local-git-exclude\n\.sdd-agentic-flow\/\n?/g,
+    /^# sdd-agentic-flow project-local skills\r?\n\.agents\/skills\/(?:\r?\n|$)/gm,
+    '\n',
+  );
+  next = next.replace(
+    /^# sdd-agentic-flow init --local-git-exclude\r?\n\.sdd-agentic-flow\/(?:\r?\n|$)/gm,
     '\n',
   );
   return next.replace(/\n{3,}/g, '\n\n').replace(/^\n+/, '');
@@ -187,7 +190,8 @@ function managedEntries(content: string): string[] {
   const entries = new Set<string>();
   for (const block of Object.values(BLOCKS)) {
     const pattern = new RegExp(
-      `${escapeRegExp(block.start)}\\n([\\s\\S]*?)${escapeRegExp(block.end)}`,
+      `^${escapeRegExp(block.start)}\\r?\\n([\\s\\S]*?)^${escapeRegExp(block.end)}$`,
+      'm',
     );
     const match = content.match(pattern);
     for (const line of match?.[1]?.split(/\r?\n/) || []) if (line.trim()) entries.add(line.trim());
@@ -198,7 +202,7 @@ function managedEntries(content: string): string[] {
 function trackedFilesUnder(cwd: string, relativeRoot: string): string[] {
   if (!resolveGitContext(cwd).ok) return [];
   try {
-    return execFileSync('git', ['ls-files', '--', `${relativeRoot}/`], {
+    return execFileSync('git', ['--literal-pathspecs', 'ls-files', '--', `${relativeRoot}/`], {
       cwd,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
@@ -368,9 +372,6 @@ function applyAdoption(
       ? [
           gitExcludeEntry(projectRelativePath, TEAM_LOCAL_STATE),
           gitExcludeEntry(projectRelativePath, TEAM_DURABLE_CONFIG),
-          ...(visibility === 'local'
-            ? [gitExcludeEntry(projectRelativePath, `${inspection.specsRoot}/`, true)]
-            : []),
         ]
       : [];
   const blocks = [
@@ -440,15 +441,17 @@ function removeUntrackedProjectAssets(cwd: string): string[] {
     const target = path.join(root, name);
     if (!fs.existsSync(target)) continue;
     try {
-      execFileSync('git', ['ls-files', '--error-unmatch', '--', path.relative(cwd, target)], {
+      const tracked = execFileSync('git', ['ls-files', '--', path.relative(cwd, target)], {
         cwd,
-        stdio: ['ignore', 'ignore', 'ignore'],
+        stdio: ['ignore', 'pipe', 'ignore'],
         timeout: GIT_TIMEOUT_MS,
       });
+      if (tracked.length) continue;
     } catch {
-      fs.rmSync(target, { recursive: true, force: true });
-      removed.push(target);
+      continue;
     }
+    fs.rmSync(target, { recursive: true, force: true });
+    removed.push(target);
   }
   return removed;
 }
